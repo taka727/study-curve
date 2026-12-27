@@ -789,3 +789,21 @@
 .study-curve-notice-action {
 	margin-left: 8px;
 }
+
+/* 複数行の入力欄の設定（#3 の AI 用のプロンプトの指示文）。説明と入力欄を縦に積み、入力欄を横幅いっぱいにする。
+   設定画面は幅によらず横に並べると、入力欄が細くなるため */
+.study-curve-setting-textarea {
+	flex-wrap: wrap;
+	gap: var(--size-4-2);
+}
+
+.study-curve-setting-textarea .setting-item-control {
+	flex-basis: 100%;
+	align-items: flex-start;
+}
+
+.study-curve-setting-textarea textarea {
+	flex: 1;
+	min-height: 12em;
+	font-family: var(--font-monospace);
+}
