@@ -44,6 +44,10 @@ const TEXT = {
 	aiPromptDesc:
 		'「AI 用のプロンプトをコピー」で使う指示文。空欄なら内蔵の指示文を使います。{{title}} はノートの名前、{{content}} は本文（frontmatter を除く）に置き換わります。{{content}} がなければ、本文は末尾に付きます。',
 	aiPromptFill: '内蔵の指示文を書き込む',
+	aiPromptOverwriteTitle: '指示文を上書きしますか',
+	aiPromptOverwriteMessage:
+		'今の指示文を、内蔵の指示文で置き換えます。今の指示文は戻せません。',
+	aiPromptOverwriteConfirm: '上書きする',
 	// 数値と間隔の欄（#26）
 	intervalsDesc: (defaults: string) =>
 		`カンマ区切り。左からステージ0,1,2…の間隔。◯でステージが1つ進み、△は据え置き、✗でステージ0に戻る。☆（初見）は据え置きで、この間隔ではなく3日固定。最終ステージ以降は末尾の間隔を繰り返す。空欄なら既定の間隔（${defaults}）を使う。`,
@@ -663,14 +667,32 @@ export class StudyCurveSettingTab extends PluginSettingTab {
 					await this.plugin.saveSettings();
 				});
 		});
+		const fill = async () => {
+			area?.setValue(DEFAULT_AI_PROMPT_TEMPLATE);
+			this.plugin.settings.aiPromptTemplate = DEFAULT_AI_PROMPT_TEMPLATE;
+			await this.plugin.saveSettings();
+		};
 		setting.addExtraButton((button) =>
 			button
 				.setIcon('file-input')
 				.setTooltip(TEXT.aiPromptFill)
-				.onClick(async () => {
-					area?.setValue(DEFAULT_AI_PROMPT_TEMPLATE);
-					this.plugin.settings.aiPromptTemplate = DEFAULT_AI_PROMPT_TEMPLATE;
-					await this.plugin.saveSettings();
+				.onClick(() => {
+					// 自分で書いた指示文があるときは、誤タップで失わないように確認する
+					const current = this.plugin.settings.aiPromptTemplate;
+					if (current.trim() === '' || current === DEFAULT_AI_PROMPT_TEMPLATE) {
+						void fill();
+						return;
+					}
+					new ConfirmModal(
+						this.app,
+						{
+							title: TEXT.aiPromptOverwriteTitle,
+							message: TEXT.aiPromptOverwriteMessage,
+							confirmLabel: TEXT.aiPromptOverwriteConfirm,
+							warning: true,
+						},
+						fill,
+					).open();
 				}),
 		);
 	}
