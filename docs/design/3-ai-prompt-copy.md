@@ -20,15 +20,15 @@
 ## 2. 現状
 
 - 生成 AI で復習ノートを作る方法は、ガイドに指示文の例として載せている（`docs/guide/review-notes.ja.md:146`）。使う人が、指示文・内蔵の型・ノートの本文を自分で1つにまとめて貼る必要がある
-- 内蔵の型は `src/studyCurve/noteFile.ts:43` の `DEFAULT_NOTE_TEMPLATE`（`SELF_CHECK_SECTION` と `ANSWER_HEADING` から組み立てる）
+- 内蔵の型は `src/studyCurve/noteFile.ts:42` の `DEFAULT_NOTE_TEMPLATE`（`SELF_CHECK_SECTION` と `ANSWER_HEADING` から組み立てる）
 - frontmatter の範囲の判定は `src/studyCurve/checkboxes.ts:75` の `frontmatterLength`（`splitLines` と組で使う。CRLF にも対応）がある
-- 設定は `src/settings.ts:92` の `StudyCurveSettings`、整える処理は `src/settings.ts:165` の `normalizeSettings`。「復習ノート」の見出しの欄は `src/settings.ts:547` から
+- 設定は `src/settings.ts:92` の `StudyCurveSettings`、整える処理は `src/settings.ts:165` の `normalizeSettings`。「復習ノート」の見出しの欄は `src/settings.ts:548` から
 
 ## 3. 方針
 
 - 指示文の組み立ては、Obsidian に依存しない純粋関数として新しいファイル `src/studyCurve/aiPrompt.ts` に置き、`tests/aiPrompt.test.ts` で固める（`noteFile.ts` と同じやり方）
 - 内蔵の型は `DEFAULT_NOTE_TEMPLATE` をそのまま埋め込む。型を二重に持たないため（#4 で型を言語で切り替えるときも、1か所で済む）
-- 置き換えは `renderTemplate`（`noteFile.ts:139`）と同じく1回の走査で行う。本文に `{{title}}` と書かれていても、もう一度展開しない
+- 置き換えは `renderTemplate`（`noteFile.ts:142`）と同じく1回の走査で行う。本文に `{{title}}` と書かれていても、もう一度展開しない
 - 設定の保存値の既定は空の文字列にし、空なら内蔵の指示文を使う。内蔵の指示文の全文を既定値にすると、どれかの設定を保存した時点で data.json に全文が書き込まれ、あとで内蔵の指示文を直したとき（#4 の言語の切り替えを含む）に、書き換えていない人にも届かなくなるため
 - 本文は、エディタで開いていればエディタの今の内容（`MarkdownView.getViewData()`）を使う。保存の前の入力も含めるためと、クリップボードへの書き込みを、ファイルの読み込みを待たずに（コマンドを実行した操作の直後に）行うため（iPad の WebView は、操作から時間がたった書き込みを拒むことがある）。開いていなければ `vault.cachedRead`
 - クリップボードは `navigator.clipboard.writeText`。Electron の `clipboard` は使わない（モバイルで動かない）
