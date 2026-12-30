@@ -48,6 +48,8 @@ const TEXT = {
 	aiPromptOverwriteMessage:
 		'今の指示文を、内蔵の指示文で置き換えます。今の指示文は戻せません。',
 	aiPromptOverwriteConfirm: '上書きする',
+	aiPromptChanged:
+		'確認のあいだに指示文が同期で変わったため、上書きしませんでした。新しい指示文を確かめてから、もう一度押してください',
 	// 数値と間隔の欄（#26）
 	intervalsDesc: (defaults: string) =>
 		`カンマ区切り。左からステージ0,1,2…の間隔。◯でステージが1つ進み、△は据え置き、✗でステージ0に戻る。☆（初見）は据え置きで、この間隔ではなく3日固定。最終ステージ以降は末尾の間隔を繰り返す。空欄なら既定の間隔（${defaults}）を使う。`,
@@ -668,8 +670,10 @@ export class StudyCurveSettingTab extends PluginSettingTab {
 				});
 		});
 		const fill = async () => {
-			area?.setValue(DEFAULT_AI_PROMPT_TEMPLATE);
 			this.plugin.settings.aiPromptTemplate = DEFAULT_AI_PROMPT_TEMPLATE;
+			// 同期で設定画面が描き直されていると、この欄はもう画面にない。そのときは描き直して新しい欄に出す
+			if (area?.inputEl.isConnected) area.setValue(DEFAULT_AI_PROMPT_TEMPLATE);
+			else this.refreshIfShown();
 			await this.plugin.saveSettings();
 		};
 		setting.addExtraButton((button) =>
@@ -691,7 +695,14 @@ export class StudyCurveSettingTab extends PluginSettingTab {
 							confirmLabel: TEXT.aiPromptOverwriteConfirm,
 							warning: true,
 						},
-						fill,
+						async () => {
+							// 確認を開いているあいだに同期で指示文が変わっていたら、届いた指示文を消さないように上書きしない
+							if (this.plugin.settings.aiPromptTemplate !== current) {
+								new Notice(TEXT.aiPromptChanged);
+								return;
+							}
+							await fill();
+						},
 					).open();
 				}),
 		);
