@@ -205,6 +205,8 @@ export function truncatedNotes(notes: readonly StudyNote[], since: string): numb
 
 ## 9. 判断してほしい点
 
+決定（2026-12-30）：すべて A（推奨案）で進める。
+
 1. 統計の元データの置き場所
    - A（推奨）：置かない。直近 20 件の履歴から、直近 30 日を数える（§3）
    - B：data.json に日ごとの件数を足す（同期の衝突と、保存を止めているときの記録の欠けがある）

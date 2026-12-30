@@ -316,6 +316,8 @@ export function buildSrImportConfirm(input: SrImportConfirmInput): ConfirmOption
 
 ## 9. 判断してほしい点
 
+決定（2026-12-30）：すべて A（推奨案）で進める。
+
 1. 間隔からステージへの丸め方
    - A（推奨）：`sr-interval` 以下で最も大きい間隔のステージ（短いほうに寄せる。忘れる側に倒れない）
    - B：いちばん近い間隔のステージ（SR の間隔に近いが、長いほうに寄ると次の間隔が SR より長くなる）
