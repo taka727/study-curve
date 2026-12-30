@@ -1,8 +1,9 @@
 import { App, Notice, PluginSettingTab, Setting, TFolder, requireApiVersion } from 'obsidian';
-import type { SettingDefinition, SettingDefinitionItem } from 'obsidian';
+import type { SettingDefinition, SettingDefinitionItem, TextAreaComponent } from 'obsidian';
 import type StudyCurvePlugin from './main';
 import { SETTINGS_VERSION, SettingsData, migrateSettingsData } from './settingsMigration';
 import { findNoteTemplate } from './studyCurve/actions';
+import { DEFAULT_AI_PROMPT_TEMPLATE } from './studyCurve/aiPrompt';
 import { isCalendarDate, todayISO } from './studyCurve/dateUtils';
 import { ConfirmModal } from './studyCurve/ConfirmModal';
 import {
@@ -38,6 +39,17 @@ const TEXT = {
 		'「復習ノートを作成」で使うテンプレートのファイル。空欄なら内蔵の型を使います。{{title}}・{{deck}}・{{date}} が置き換わります。',
 	templatePlaceholder: '例：Templates/復習ノート.md',
 	templateMissing: 'ファイルが見つかりません。内蔵の型が使われます。',
+	// 「AI 用のプロンプトをコピー」の指示文（#3）
+	aiPromptName: 'AI 用のプロンプトの指示文',
+	aiPromptDesc:
+		'「AI 用のプロンプトをコピー」で使う指示文。空欄なら内蔵の指示文を使います。{{title}} はノートの名前、{{content}} は本文（frontmatter を除く）に置き換わります。{{content}} がなければ、本文は末尾に付きます。',
+	aiPromptFill: '内蔵の指示文を書き込む',
+	aiPromptOverwriteTitle: '指示文を上書きしますか',
+	aiPromptOverwriteMessage:
+		'今の指示文を、内蔵の指示文で置き換えます。今の指示文は戻せません。',
+	aiPromptOverwriteConfirm: '上書きする',
+	aiPromptChanged:
+		'確認のあいだに指示文が同期で変わったため、上書きしませんでした。新しい指示文を確かめてから、もう一度押してください',
 	// 数値と間隔の欄（#26）
 	intervalsDesc: (defaults: string) =>
 		`カンマ区切り。左からステージ0,1,2…の間隔。◯でステージが1つ進み、△は据え置き、✗でステージ0に戻る。☆（初見）は据え置きで、この間隔ではなく3日固定。最終ステージ以降は末尾の間隔を繰り返す。空欄なら既定の間隔（${defaults}）を使う。`,
@@ -108,6 +120,10 @@ export interface StudyCurveSettings {
 	noteTemplatePath: string;
 	// ステータスバーに今日の復習の件数を出すか（デスクトップのみ。モバイルにはステータスバーがない）
 	showStatusBar: boolean;
+	// 「AI 用のプロンプトをコピー」の指示文。空なら内蔵の指示文（#3）。
+	// 既定値を内蔵の指示文の全文にしないのは、保存したときに全文が data.json に残り、
+	// あとで内蔵の指示文を直しても、書き換えていない人に届かなくなるため
+	aiPromptTemplate: string;
 }
 
 // デッキの既定は空。最初のデッキは復習ボードの案内から作るか、登録済みのノートから取り込む。
@@ -124,6 +140,7 @@ export const DEFAULT_SETTINGS: StudyCurveSettings = {
 	checkSectionHeading: '思い出せるか',
 	noteTemplatePath: '',
 	showStatusBar: true,
+	aiPromptTemplate: '',
 };
 
 /** 整数の設定と、その下限。整える処理（#27）と設定画面の入力の検証（#26）で同じ値を使う */
@@ -201,6 +218,7 @@ export function normalizeSettings(data: SettingsData): {
 			checkSectionHeading: take('checkSectionHeading', isString, defaults.checkSectionHeading),
 			noteTemplatePath: take('noteTemplatePath', isString, defaults.noteTemplatePath),
 			showStatusBar: take('showStatusBar', isBoolean, defaults.showStatusBar),
+			aiPromptTemplate: take('aiPromptTemplate', isString, defaults.aiPromptTemplate),
 		},
 		resetKeys,
 	};
@@ -572,6 +590,11 @@ export class StudyCurveSettingTab extends PluginSettingTab {
 						desc: TEXT.templateDesc,
 						build: (setting) => this.buildTemplateSetting(setting),
 					},
+					{
+						name: TEXT.aiPromptName,
+						desc: TEXT.aiPromptDesc,
+						build: (setting) => this.buildAiPromptSetting(setting),
+					},
 				],
 			},
 		];
@@ -623,6 +646,66 @@ export class StudyCurveSettingTab extends PluginSettingTab {
 			new FileSuggest(this.app, text.inputEl, () => checkTemplate(text.getValue()));
 		});
 		checkTemplate(this.plugin.settings.noteTemplatePath);
+	}
+
+	/**
+	 * 「AI 用のプロンプトの指示文」（#3）。空欄なら内蔵の指示文を使うので、プレースホルダーに全文を出す。
+	 * ボタンは、少しだけ直したい人が全文を打ち直さずに済むように、内蔵の指示文を欄に入れる。
+	 * 内蔵の指示文に戻したいときは、欄を空にする
+	 */
+	private buildAiPromptSetting(setting: Setting): void {
+		setting.setName(TEXT.aiPromptName).setDesc(TEXT.aiPromptDesc);
+		setting.settingEl.addClass('study-curve-setting-textarea');
+		let area: TextAreaComponent | null = null;
+		setting.addTextArea((text) => {
+			area = text;
+			text.inputEl.rows = 8;
+			text
+				.setPlaceholder(DEFAULT_AI_PROMPT_TEMPLATE)
+				.setValue(this.plugin.settings.aiPromptTemplate)
+				.onChange(async (value) => {
+					// 前後の空白も書いたとおりに残す（空かどうかは使うときに trim で判定する）
+					this.plugin.settings.aiPromptTemplate = value;
+					await this.plugin.saveSettings();
+				});
+		});
+		const fill = async () => {
+			this.plugin.settings.aiPromptTemplate = DEFAULT_AI_PROMPT_TEMPLATE;
+			// 同期で設定画面が描き直されていると、この欄はもう画面にない。そのときは描き直して新しい欄に出す
+			if (area?.inputEl.isConnected) area.setValue(DEFAULT_AI_PROMPT_TEMPLATE);
+			else this.refreshIfShown();
+			await this.plugin.saveSettings();
+		};
+		setting.addExtraButton((button) =>
+			button
+				.setIcon('file-input')
+				.setTooltip(TEXT.aiPromptFill)
+				.onClick(() => {
+					// 自分で書いた指示文があるときは、誤タップで失わないように確認する
+					const current = this.plugin.settings.aiPromptTemplate;
+					if (current.trim() === '' || current === DEFAULT_AI_PROMPT_TEMPLATE) {
+						void fill();
+						return;
+					}
+					new ConfirmModal(
+						this.app,
+						{
+							title: TEXT.aiPromptOverwriteTitle,
+							message: TEXT.aiPromptOverwriteMessage,
+							confirmLabel: TEXT.aiPromptOverwriteConfirm,
+							warning: true,
+						},
+						async () => {
+							// 確認を開いているあいだに同期で指示文が変わっていたら、届いた指示文を消さないように上書きしない
+							if (this.plugin.settings.aiPromptTemplate !== current) {
+								new Notice(TEXT.aiPromptChanged);
+								return;
+							}
+							await fill();
+						},
+					).open();
+				}),
+		);
 	}
 
 	/**

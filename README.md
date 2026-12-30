@@ -91,6 +91,19 @@ If a deck has an exam date, two things happen. Without one, neither does.
 
 The [guide to writing review notes](docs/guide/review-notes.md) covers writing questions and answers, grading with ☆ ◯ △ ✗, making notes from work notes or with generative AI, and an English version of the template. Finished samples are in [`docs/examples/en/`](docs/examples/en/).
 
+### Making notes with generative AI
+
+Study Curve never talks to the network. Instead, it builds text for you to paste into the generative AI you already use (ChatGPT, Claude and so on).
+
+1. Open the note with your study material and run "AI 用のプロンプトをコピー" (Copy prompt for AI). The instructions, the built-in template, the note's name and its body (without the frontmatter) are copied to the clipboard
+2. Paste it into the AI chat and send it
+3. Paste the Markdown you get back into a note. For a note made with "Create review note", replace everything below the frontmatter. To turn the original note into a review note, keep its frontmatter, replace the body and enroll it with "Enroll this note"
+4. Check the answers against your material or official sources (generated answers can be wrong)
+
+- The body you paste is sent to that AI service. Don't paste anything you can't share, such as work notes
+- If the AI adds an introduction or wraps the answer in a code block (```), remove it when you paste
+- The built-in instructions are in Japanese and ask for the Japanese template. Change them in the "AI 用のプロンプトの指示文" (Prompt for AI) setting: `{{title}}` becomes the note's name and `{{content}}` its body (without `{{content}}`, the body is added at the end). Empty uses the built-in instructions
+
 ## Japanese UI reference
 
 | On screen | In English | Where |
@@ -132,6 +145,7 @@ No hotkeys are assigned by default. Assigning hotkeys to ☆ ◯ △ ✗ lets yo
 | 今日の復習を始める（最初のノートを開く） | Start today's reviews (open the first note) | Opens the first note in today's reviews |
 | このノートを復習対象に登録 | Enroll this note | Picks the deck from the note's folder, or asks you to choose one (a new name is also added to the settings) |
 | 復習ノートを作成 | Create review note | Asks for a deck and a title, creates the note, enrolls it and opens it |
+| AI 用のプロンプトをコピー | Copy prompt for AI | Copies the open note's name and body (without the frontmatter) to the clipboard, together with instructions and the built-in template (see "Making notes with generative AI" above) |
 | このノートに自己チェック欄を追加 | Add self-check section to this note | Adds the empty "思い出せるか" (can you recall it?) section and the grading table after the frontmatter and the `# title`, with `---` and a "🎯 答え合わせ" (answer) heading before the rest of the note, so clearing checks after grading only touches the new section. Does nothing if the note already has a heading containing "思い出せるか" |
 | このノートを復習対象から外す | Unenroll this note | After confirmation, removes `study-*` from the frontmatter |
 | 復習を記録: ◯ 覚えてた / △ あいまい / ✗ 忘れた / ☆ 初見 | Record review: Remembered / Unsure / Forgot / New | Grades the open note |
@@ -177,6 +191,7 @@ deck: AWS ANS   # optional
 | 採点したら本文のチェックを外す | Clear checks after grading | **Off** | When on, completed checkboxes (`- [x]`) under the heading below are reset to `- [ ]`. Other sections, the frontmatter and code blocks are not touched |
 | チェックを外す見出し | Heading for clearing checks | `思い出せるか` | From a heading containing this text to the next heading of the same or higher level |
 | 復習ノートのテンプレート | Review note template | (empty) | Empty uses the built-in template |
+| AI 用のプロンプトの指示文 | Prompt for AI | (empty) | Instructions for "Copy prompt for AI". Empty uses the built-in ones. `{{title}}` and `{{content}}` are replaced. The "内蔵の指示文を書き込む" (Insert built-in instructions) button puts the built-in instructions in the field so you can edit them |
 | デッキ | Decks | (none) | Name, folder and exam date. Use "デッキを追加" (Add deck) and the edit and delete buttons on each row |
 
 - Invalid numbers are not saved; the reason is shown under the field
@@ -248,6 +263,7 @@ What it reads:
 - The template file set in "Review note template", when you create a review note
 - Only when "Clear checks after grading" is on: the body of the note you grade
 - Only when you run "Add self-check section to this note": the body of the open note
+- Only when you run "Copy prompt for AI": the body of the open note. It is only copied to the clipboard and sent nowhere (whether to paste it into an AI service is up to you)
 
 What it writes:
 
@@ -255,6 +271,7 @@ What it writes:
 - Notes created with "Create review note" (in the deck's folder or Obsidian's default location for new notes)
 - Only when "Clear checks after grading" is on (**off by default**): completed checkboxes in the chosen section
 - Only when you run "Add self-check section to this note": the body of the open note (the section is added; nothing else changes)
+- Only when you run "Copy prompt for AI": the clipboard
 - Bulk enrolling, renaming a deck and unenrolling a deleted deck's notes all show the count before writing
 - Settings are saved to `data.json` in the plugin's folder
 

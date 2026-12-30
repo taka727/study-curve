@@ -113,8 +113,13 @@ describe('loadSettingsData（整える処理）', () => {
 	});
 
 	it('P1 の時点の形は、version 以外が保存値のまま', () => {
-		// P1 の保存値にない項目（#12 の showStatusBar）は既定値で補う
-		expect(loadSettingsData(P1_SAVED).settings).toEqual({ ...P1_SAVED, version: 1, showStatusBar: true });
+		// P1 の保存値にない項目（#12 の showStatusBar、#3 の aiPromptTemplate）は既定値で補う
+		expect(loadSettingsData(P1_SAVED).settings).toEqual({
+			...P1_SAVED,
+			version: 1,
+			showStatusBar: true,
+			aiPromptTemplate: '',
+		});
 	});
 
 	it('13. 整数の項目は、その項目だけ既定値に戻す', () => {
@@ -255,5 +260,25 @@ describe('loadSettingsData（整える処理）', () => {
 		for (const saved of inputs) {
 			expect(() => loadSettingsData(saved)).not.toThrow();
 		}
+	});
+});
+
+// 設計書 #3 §6.1 の 15〜17（AI 用のプロンプトの指示文）
+describe('aiPromptTemplate', () => {
+	it('15. 保存値になければ空（内蔵の指示文）。既定値に戻した項目には数えない', () => {
+		const { settings, resetKeys } = loadSettingsData({ dailyLimit: 5 });
+		expect(settings.aiPromptTemplate).toBe('');
+		expect(resetKeys).toEqual([]);
+	});
+
+	it('16. 文字列ならそのまま（前後の空白も残す）', () => {
+		const template = ' 指示 {{content}}\n';
+		expect(loadSettingsData({ aiPromptTemplate: template }).settings.aiPromptTemplate).toBe(template);
+	});
+
+	it('17. 文字列でなければ空にして、既定値に戻した項目に数える', () => {
+		const { settings, resetKeys } = loadSettingsData({ aiPromptTemplate: 1 });
+		expect(settings.aiPromptTemplate).toBe('');
+		expect(resetKeys).toEqual(['aiPromptTemplate']);
 	});
 });

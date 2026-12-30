@@ -1,4 +1,4 @@
-import { Notice, Platform, Plugin, TAbstractFile, TFile, normalizePath } from 'obsidian';
+import { MarkdownView, Notice, Platform, Plugin, TAbstractFile, TFile, normalizePath } from 'obsidian';
 import {
 	StudyCurveSettingTab,
 	StudyCurveSettings,
@@ -7,6 +7,7 @@ import {
 } from './settings';
 import { SettingsLoadSequencer } from './settingsLoadSequencer';
 import { StudyActions, errorMessage } from './studyCurve/actions';
+import { buildAiPrompt, noteBody } from './studyCurve/aiPrompt';
 import { ConfirmModal } from './studyCurve/ConfirmModal';
 import { inferDecksFromNotes } from './studyCurve/deckInference';
 import { DeckSuggestModal } from './studyCurve/DeckSuggestModal';
@@ -50,6 +51,11 @@ const TEXT = {
 	selfCheckInserted: (name: string) => `${name} に「思い出せるか」の欄と判定表を追加しました`,
 	selfCheckExists: (name: string) => `${name} にはもう「思い出せるか」の欄があります`,
 	selfCheckFailed: (reason: string) => `自己チェック欄の追加に失敗しました：${reason}`,
+	// AI 用のプロンプトのコピー（#3）
+	copyAiPrompt: 'AI 用のプロンプトをコピー',
+	aiPromptCopied: (name: string) => `${name} の AI 用のプロンプトをコピーしました`,
+	aiPromptCopiedEmpty: (name: string) => `${name} の AI 用のプロンプトをコピーしました（本文は空です）`,
+	aiPromptFailed: (reason: string) => `AI 用のプロンプトのコピーに失敗しました：${reason}`,
 	// 設定の読み込みと保存（#27）。起動時にどのプラグインの通知かが分かるように、名前から始める
 	newerVersion:
 		'Study Curve：設定がこの版より新しい形で保存されています。プラグインを更新してください。それまでは設定を変えても保存しません。',
@@ -194,6 +200,18 @@ export default class StudyCurvePlugin extends Plugin {
 				const file = this.app.workspace.getActiveFile();
 				if (!file || file.extension !== 'md') return false;
 				if (!checking) void this.insertSelfCheckInto(file);
+				return true;
+			},
+		});
+
+		// 登録済みかどうかは問わない（登録する前のメモから作ることが多いため）
+		this.addCommand({
+			id: 'copy-ai-prompt',
+			name: TEXT.copyAiPrompt,
+			checkCallback: (checking) => {
+				const file = this.app.workspace.getActiveFile();
+				if (!file || file.extension !== 'md') return false;
+				if (!checking) void this.copyAiPrompt(file);
 				return true;
 			},
 		});
@@ -417,6 +435,29 @@ export default class StudyCurvePlugin extends Plugin {
 			new Notice(inserted ? TEXT.selfCheckInserted(file.basename) : TEXT.selfCheckExists(file.basename));
 		} catch (error) {
 			new Notice(TEXT.selfCheckFailed(errorMessage(error)));
+		}
+	}
+
+	/**
+	 * コマンド「AI 用のプロンプトをコピー」（#3）。指示文にノートの名前と本文を埋めてクリップボードに入れ、
+	 * 結果を通知で知らせる。本文が空でもコピーする（教材を AI の画面に直接貼る使い方があるため）。
+	 * エディタで開いていれば、その今の内容を使う。保存の前の入力も含めるためと、ファイルの読み込みを待たずに
+	 * （コマンドを実行した操作の直後に）書き込むため（iPad の WebView は、操作から時間がたった書き込みを拒むことがある）
+	 */
+	private async copyAiPrompt(file: TFile): Promise<void> {
+		try {
+			const view = this.app.workspace.getActiveViewOfType(MarkdownView);
+			const text = view?.file === file ? view.getViewData() : await this.app.vault.cachedRead(file);
+			await navigator.clipboard.writeText(
+				buildAiPrompt(this.settings.aiPromptTemplate, { title: file.basename, text }),
+			);
+			new Notice(
+				noteBody(text) === ''
+					? TEXT.aiPromptCopiedEmpty(file.basename)
+					: TEXT.aiPromptCopied(file.basename),
+			);
+		} catch (error) {
+			new Notice(TEXT.aiPromptFailed(errorMessage(error)));
 		}
 	}
 
