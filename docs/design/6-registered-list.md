@@ -12,7 +12,7 @@
 2. 開くと、ボードの上のデッキの絞り込みの範囲の登録済みのノートが出る。1行に、ノート名（押すと開く）・デッキ・ステージ・次回日・直近の手応え・休止中の印がある
 3. 欄の中で、状態（すべて／遅延／今日まで／休止中）とステージ（すべて／S0〜S最大）で絞り込み、名前の一部で絞り込み、次回日・ステージ・名前・デッキの順で並べ替えられる
 4. 休止中の行の「再開」で `study-suspended` が消え、通知 `{ノート名} の復習を再開しました` が出て、行から休止中の印が消える。休止していない行の「休止」で休止できる
-5. デッキのカードの「休止 N」を押すと、欄が開き、そのデッキ・状態「休止中」で絞り込んだ一覧になる
+5. デッキのカードの「休止 N」を押すと、欄が開き、そのデッキ・状態「休止中」で絞り込んだ一覧になる。欄の名前とステージの絞り込みは解除し、そのデッキの休止中のノートがすべて出る（並べ替えはそのまま）
 6. 1000件以上のノートでも、欄を開いたときに最初の 100 件だけを描き、「さらに表示（残り N 件）」で 100 件ずつ足す。閉じているあいだは一覧を描かない
 7. 欄を開いたまま採点・休止・再開をしても、開閉・絞り込み・並べ替え・表示件数が保たれる
 
@@ -45,7 +45,7 @@
 
 | ファイル | 変更 |
 | --- | --- |
-| `src/studyCurve/registeredList.ts` | 新規。`RegisteredQuery`、`selectRegistered`、`registeredStatus`、`REGISTERED_PAGE_SIZE` |
+| `src/studyCurve/registeredList.ts` | 新規。`RegisteredQuery`、`selectRegistered`、`registeredStatus`、`suspendedQuery`、`REGISTERED_PAGE_SIZE` |
 | `src/studyCurve/StudyBoardView.ts` | 欄 `renderRegistered`、カードの「休止 N」を押せるように、ビューの状態 |
 | `src/studyCurve/studyCardUI.ts` | 一覧の1行 `renderRegisteredRow`（ステージ・手応えの描き方は今の関数を使う） |
 | `src/studyCurve/actions.ts` | `setSuspended`（排他、通知） |
@@ -82,6 +82,12 @@ export const REGISTERED_PAGE_SIZE = 100;
  * 予定日が今日か未設定なら 'due'、それ以外は null（これから）
  */
 export function registeredStatus(note: StudyNote, today: string): Exclude<RegisteredStatus, 'all'> | null;
+
+/**
+ * デッキのカードの「休止 N」から開くときの絞り込み。状態を 'suspended' にし、
+ * 名前（text）を '' に、ステージ（stage）を null に戻す。並べ替え（sort）は query のまま。引数は変えない
+ */
+export function suspendedQuery(query: Omit<RegisteredQuery, 'deck'>): Omit<RegisteredQuery, 'deck'>;
 
 /** 絞り込んで並べる。引数の配列は変えない */
 export function selectRegistered(
@@ -154,7 +160,8 @@ private registeredTimer: number | null = null; // 名前の絞り込みの間引
 休止中の件数から開く：
 
 1. デッキのカードの「休止 N」を `button`（見た目は今の文字のまま）にする
-2. 押すと `deckFilter` をそのデッキに、`registeredQuery.status` を `'suspended'`、`registeredOpen` を true にして `render`。欄までスクロールする（`scrollIntoView({ block: 'start' })`）
+2. 押すと `deckFilter` をそのデッキに、`registeredQuery` を `suspendedQuery(registeredQuery)`（状態を休止中にし、名前とステージの絞り込みを解除）、`registeredShown` を `REGISTERED_PAGE_SIZE`、`registeredOpen` を true にして `render`。欄までスクロールする（`scrollIntoView({ block: 'start' })`）。名前やステージの絞り込みが残っていると、件数のボタンで見えた休止中のノートの一部が一覧に出ないため
+3. 名前の入力の間引き（`registeredTimer`）が残っていれば止める（止めないと、150ms 後に入力欄の古い文字で `text` を戻してしまう）。入力欄とステージの選択は `render` で `registeredQuery` の値から描くので、空と「すべてのステージ」で出る
 
 再開・休止：
 
@@ -215,6 +222,8 @@ CSS（クラスは `study-curve-registered-*`）：
 | 設定にないデッキ名のノート | 一覧に出る（デッキの絞り込みが「すべて」なら）。デッキの表記はノートの値 |
 | 日本語以外のノート名、深いフォルダ | ノート名で並べる。同じ名前のノートが別のフォルダにあるときはパスで順を決める。行の `aria-label` にパスを入れて見分けられるようにする |
 | ヘッダーのデッキの絞り込みが消えたデッキを指していた | 今の `render` が「すべて」に戻すので、欄もすべてのデッキになる |
+| 欄で名前・ステージを絞り込んだまま、デッキのカードの「休止 N」を押した | 名前とステージの絞り込みを解除し、そのデッキの休止中の N 件がすべて出る。並べ替えはそのまま |
+| 名前を入力した直後（150ms 以内）に「休止 N」を押した | 間引きを止めるので、入力した文字で絞り込み直さない |
 
 ## 6. テスト
 
@@ -238,15 +247,17 @@ CSS（クラスは `study-curve-registered-*`）：
 | 12 | `sort: 'deck'` | デッキ名の順、同じなら予定日の順 |
 | 13 | `sort: 'name'`、同じ名前で別のフォルダ | 名前の順、同じならパスの順 |
 | 14 | 引数の配列 | 変わらない |
+| 15 | `suspendedQuery`：`{ status: 'due', stage: 2, text: 'topic', sort: 'name' }` | `{ status: 'suspended', stage: null, text: '', sort: 'name' }`。引数は変わらない |
+| 16 | 15 の結果で `selectRegistered`（deck `A`）、A の休止中 3 件のうち、名前に `topic` を含むのは 1 件・ステージ 2 は 1 件 | 3 件（絞り込みが残っていたら 1 件以下になる） |
 
 `tests/actions.test.ts`：
 
 | # | 入力 | 期待 |
 | --- | --- | --- |
-| 15 | `setSuspended(note, false)` | `study-suspended` が消え、`{name} の復習を再開しました` が出る |
-| 16 | `setSuspended(note, true)` | `study-suspended: true`、`{name} の復習を休止しました` |
-| 17 | 同じノートを採点中に `setSuspended` | null、書かない、通知なし |
-| 18 | 書き込みが例外 | false、`休止・再開に失敗しました：…` |
+| 17 | `setSuspended(note, false)` | `study-suspended` が消え、`{name} の復習を再開しました` が出る |
+| 18 | `setSuspended(note, true)` | `study-suspended: true`、`{name} の復習を休止しました` |
+| 19 | 同じノートを採点中に `setSuspended` | null、書かない、通知なし |
+| 20 | 書き込みが例外 | false、`休止・再開に失敗しました：…` |
 
 ### 6.2 手動での確認手順
 
@@ -254,7 +265,7 @@ CSS（クラスは `study-curve-registered-*`）：
 2. ヘッダーのデッキを変えると、件数と一覧が変わる
 3. 状態・ステージ・並べ替え・名前の絞り込みを順に試す。名前の入力中にカーソルが飛ばない
 4. 休止中の行の「再開」で、通知が出て行が変わる。今日の復習の欄に出る（予定日が今日以前なら）。もう一度「休止」で戻る
-5. デッキのカードの「休止 N」で、そのデッキの休止中だけの一覧が開く
+5. デッキのカードの「休止 N」で、そのデッキの休止中だけの一覧が開く。欄で名前とステージ（休止中のノートに当たらない値）を絞り込んだ状態から押しても、N 件がすべて出て、名前の入力欄が空、ステージが「すべてのステージ」になる
 6. `npm run qa:vault` の Vault に 1500件の登録済みノートを用意し（作り方は確認用の Vault のスクリプトに従う）、欄を開く時間と「さらに表示」を iPad で確かめる。閉じているときにボードの描き直しが遅くならない
 7. iPad の分割表示とスマホの縦で、操作の行が縦に積まれ、ボタンが押しやすい
 8. 欄を開いたまま今日の復習で採点し、欄の開閉と絞り込みが保たれる
